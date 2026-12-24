@@ -6,23 +6,24 @@ object Dependencies {
 
     // --- HTTP ---
     val http4s = "0.23.39"
-    val sttp4  = "4.1.3"
+    val sttp4  = "4.2.0"
 
     // --- JSON ---
-    val jsoniter = "2.43.0"
+    val jsoniter = "2.45.0"
     val circe    = "0.14.17"
 
     // --- FP ---
     val catsEffect      = "3.7.1"
     val fs2             = "3.16.0"
     val fs2Kafka        = "4.3.0"
-    val chimney         = "2.1.2"
-    val uuidGenerator   = "5.2.0"
+    val chimney         = "2.1.3"
+    val uuidGenerator   = "5.2.1"
     val iron            = "3.4.1"
-    val hedgehog        = "0.15.1"
+    val hedgehog        = "0.16.0"
     val scalacheck      = "1.20.0"
     val munit           = "1.3.7"
     val munitCatsEffect = "2.2.1"
+    val testcontainers  = "2.0.5"
 
     // --- DB ---
     val skunk    = "2.0.0-RC3"
@@ -31,7 +32,7 @@ object Dependencies {
     val postgres = "42.7.15"
 
     // --- Security ---
-    val jwtScala         = "12.0.1"
+    val jwtScala         = "12.2.1"
     val bouncycastle     = "1.87"
     val password4j       = "1.8.4"
     val auth0            = "4.6.2"
@@ -52,7 +53,7 @@ object Dependencies {
     val otel4s  = "1.1.0" // keep in step with skunk-core (2.0.0-RC3 depends on otel4s 1.1.0)
 
     // --- Config ---
-    val pureconfig = "0.17.11"
+    val pureconfig = "0.17.12"
 
   }
 
@@ -236,6 +237,10 @@ object Dependencies {
 
     val munitCatsEffect = "org.typelevel" %% "munit-cats-effect" % Versions.munitCatsEffect % Test
 
+    // PostgreSQL in Docker
+    val testcontainers =
+      "org.testcontainers" % "testcontainers-postgresql" % Versions.testcontainers % Test
+
     val scalacheck = "org.scalacheck" %% "scalacheck" % Versions.scalacheck % Test
 
     val hedgehog = Seq(
@@ -287,6 +292,7 @@ object Dependencies {
       observability.datadog,
       testing.munit,
       testing.munitCatsEffect,
+      testing.testcontainers,
       testing.scalacheck
     ) ++
       http.http4s.core ++
