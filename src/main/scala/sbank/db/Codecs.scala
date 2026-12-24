@@ -284,7 +284,9 @@ object Codecs {
       .to[Card]
 
   val transaction: Codec[CardTransaction] =
-    (transactionId *: cardId *: transactionKind *: amountMinor *: currency *: title.opt *: instant *: transactionStatus *: varchar(128).opt)
+    (transactionId *: cardId *: transactionKind *: amountMinor *: currency *: title.opt *: instant *: transactionStatus *: varchar(
+      128
+    ).opt)
       .to[CardTransaction]
 
   val dispute: Codec[Dispute] =

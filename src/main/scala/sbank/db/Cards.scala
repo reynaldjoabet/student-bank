@@ -41,7 +41,9 @@ object Cards {
         )
       def setStatus(userId: UserId, id: CardId, status: CardStatus): F[Boolean] =
         pool.use(
-          _.prepare(Q.setStatus).flatMap(_.execute((status, id, userId))).flatMap(RowCount.oneOrNone)
+          _.prepare(Q.setStatus)
+            .flatMap(_.execute((status, id, userId)))
+            .flatMap(RowCount.oneOrNone)
         )
     }
 
@@ -50,7 +52,7 @@ object Cards {
     val insert: Query[Card, Card] =
       sql"""INSERT INTO cards (id, user_id, galileo_prn, token, brand, last4, expiry, status,
                                 credit_limit, balance_minor, apr_bps, issued_at, created_at)
-            VALUES $cardC
+            VALUES ($cardC)
             RETURNING id, user_id, galileo_prn, token, brand, last4, expiry, status,
                       credit_limit, balance_minor, apr_bps, issued_at, created_at"""
         .query(cardC)

@@ -40,7 +40,7 @@ object Loans {
     val insert: Query[Loan, Loan] =
       sql"""INSERT INTO loans (id, user_id, kind, principal_minor, apr_bps, term_months,
                                 status, remaining_minor, applied_at, disbursed_at)
-            VALUES $loanC
+            VALUES ($loanC)
             RETURNING id, user_id, kind, principal_minor, apr_bps, term_months,
                       status, remaining_minor, applied_at, disbursed_at"""
         .query(loanC)

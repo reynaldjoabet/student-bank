@@ -40,7 +40,7 @@ object TaxDocs {
 
     val insert: Query[TaxDocument, TaxDocument] =
       sql"""INSERT INTO tax_documents (id, user_id, tax_year, document_type, blob_ref, issued_on, created_at)
-            VALUES $docC
+            VALUES ($docC)
             RETURNING id, user_id, tax_year, document_type, blob_ref, issued_on, created_at"""
         .query(docC)
 

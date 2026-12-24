@@ -1,14 +1,13 @@
 package sbank.db
 
-import javax.net.ssl.SNIHostName
-
 import scala.concurrent.duration.FiniteDuration
 
-import cats.effect.std.Console
 import cats.effect.{Resource, Temporal}
-
-import fs2.io.net.tls.TLSParameters
+import cats.effect.std.Console
 import fs2.io.net.{Network, SocketOption}
+import fs2.io.net.tls.TLSParameters
+
+import javax.net.ssl.SNIHostName
 import org.typelevel.otel4s.metrics.MeterProvider
 import org.typelevel.otel4s.trace.TracerProvider
 import sbank.config.{DbConfig, SslMode}
@@ -48,8 +47,8 @@ object Database {
   }
 
   /**
-    * As in libpq: up to `require` the connection is encrypted but the certificate isn't checked, and
-    * only `verify-full` also checks that it was issued for this host.
+    * As in libpq: up to `require` the connection is encrypted but the certificate isn't checked,
+    * and only `verify-full` also checks that it was issued for this host.
     */
   private def ssl(cfg: DbConfig): SSL = cfg.ssl match {
     case SslMode.Disable                => SSL.None

@@ -87,13 +87,14 @@ object Users {
       // The unique constraints decide, not a query before the write: two requests at
       // once would both find the value free.
       private def orTaken[A](write: F[A]): F[Either[Taken, A]] =
-        write.map(_.asRight[Taken]).recoverWith { case error @ SqlState.UniqueViolation(violation) =>
-          violation.constraintName match {
-            case Some("users_email_key")    => Taken.Email.asLeft[A].pure[F]
-            case Some("users_phone_key")    => Taken.Phone.asLeft[A].pure[F]
-            case Some("users_ssn_hash_key") => Taken.Ssn.asLeft[A].pure[F]
-            case _                          => error.raiseError[F, Either[Taken, A]]
-          }
+        write.map(_.asRight[Taken]).recoverWith {
+          case error @ SqlState.UniqueViolation(violation) =>
+            violation.constraintName match {
+              case Some("users_email_key")    => Taken.Email.asLeft[A].pure[F]
+              case Some("users_phone_key")    => Taken.Phone.asLeft[A].pure[F]
+              case Some("users_ssn_hash_key") => Taken.Ssn.asLeft[A].pure[F]
+              case _                          => error.raiseError[F, Either[Taken, A]]
+            }
         }
     }
 
@@ -102,7 +103,7 @@ object Users {
     val insert: Query[User, User] =
       sql"""INSERT INTO users (id, email, phone, password_hash, full_name, ssn_hash, ssn_last4,
                                 date_of_birth, kyc_status, cached_credit_score, cached_credit_score_at, created_at)
-            VALUES $userC
+            VALUES ($userC)
             RETURNING id, email, phone, password_hash, full_name, ssn_hash, ssn_last4,
                       date_of_birth, kyc_status, cached_credit_score, cached_credit_score_at, created_at"""
         .query(userC)

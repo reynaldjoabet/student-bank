@@ -50,13 +50,14 @@ object TaxDocService {
       ): F[TaxDocument] =
         for {
           now <- Async[F].delay(Instant.now())
-          ref <- Async[F].fromEither(
-                   BlobRef
-                     .either(
-                       s"users/${userId.value}/${taxYear}_${docType}_${Uuids.random().toString.take(8)}.pdf"
-                     )
-                     .leftMap(IllegalArgumentException(_))
-                 )
+          ref <-
+            Async[F].fromEither(
+              BlobRef
+                .either(
+                  s"users/${userId.value}/${taxYear}_${docType}_${Uuids.random().toString.take(8)}.pdf"
+                )
+                .leftMap(IllegalArgumentException(_))
+            )
           _  <- blob.put(ref, bytes, "application/pdf")
           doc = TaxDocument(
                   id = TaxDocumentId.assume(Uuids.timeOrdered()),

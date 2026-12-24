@@ -166,8 +166,12 @@ object Json {
   given Decoder[RedeemBody] = deriveDecoder
 
   final case class ProgressBody(secondsWatched: Int, completed: Boolean)
+
   given Decoder[ProgressBody] =
-    deriveDecoder[ProgressBody].ensure(_.secondsWatched >= 0, "secondsWatched should not be negative")
+    deriveDecoder[ProgressBody].ensure(
+      _.secondsWatched >= 0,
+      "secondsWatched should not be negative"
+    )
 
   final case class NotifPrefBody(
       kind: NotificationKind,

@@ -3,13 +3,13 @@ package sbank.db
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.UUID
-import javax.sql.DataSource
 
 import scala.concurrent.duration.*
 import scala.util.Using
 
 import cats.effect.{IO, Resource}
 
+import javax.sql.DataSource
 import org.postgresql.ds.PGSimpleDataSource
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
@@ -74,7 +74,9 @@ object TestDatabase {
     */
   def config: Resource[IO, DbConfig] =
     Resource
-      .make(IO.blocking(create()))(name => IO.blocking(onServer(s"DROP DATABASE $name WITH (FORCE)")))
+      .make(IO.blocking(create()))(name =>
+        IO.blocking(onServer(s"DROP DATABASE $name WITH (FORCE)"))
+      )
       .evalMap(name => IO.fromEither(dbConfig(name).left.map(IllegalArgumentException(_))))
 
   /**

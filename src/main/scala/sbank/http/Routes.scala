@@ -146,7 +146,7 @@ final class Routes[F[_]: Async](
                 b.selfieUrl
               )
               .flatMap {
-                case Right(s) => Accepted(Map("status" -> s.toString.toLowerCase).asJson)
+                case Right(s)                        => Accepted(Map("status" -> s.toString.toLowerCase).asJson)
                 case Left(Onboarding.Error.SsnTaken) =>
                   Conflict(Map("error" -> "ssn_taken").asJson)
               }
@@ -167,10 +167,14 @@ final class Routes[F[_]: Async](
       authed(req)(uid => cards.listFor(uid).flatMap(Ok(_)))
 
     case req @ POST -> Root / "cards" / CardVar(cid) / "activate" =>
-      authed(req)(uid => cardSvc.activate(uid, cid).flatMap(_.fold(_ => NotFound(), _ => NoContent())))
+      authed(req)(uid =>
+        cardSvc.activate(uid, cid).flatMap(_.fold(_ => NotFound(), _ => NoContent()))
+      )
 
     case req @ POST -> Root / "cards" / CardVar(cid) / "freeze" =>
-      authed(req)(uid => cardSvc.freeze(uid, cid).flatMap(_.fold(_ => NotFound(), _ => NoContent())))
+      authed(req)(uid =>
+        cardSvc.freeze(uid, cid).flatMap(_.fold(_ => NotFound(), _ => NoContent()))
+      )
 
     case req @ GET -> Root / "cards" / CardVar(cid) / "transactions" :? Limit(
           limit

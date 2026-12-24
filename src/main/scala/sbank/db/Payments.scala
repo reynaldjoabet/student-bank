@@ -39,7 +39,7 @@ object LinkedAccounts {
     val insert: Query[LinkedBankAccount, LinkedBankAccount] =
       sql"""INSERT INTO linked_bank_accounts (id, user_id, routing_number, account_number_last4,
                                                 holder_name, plaid_item_id, added_at)
-            VALUES $accountC
+            VALUES ($accountC)
             RETURNING id, user_id, routing_number, account_number_last4,
                       holder_name, plaid_item_id, added_at""".query(accountC)
 
@@ -64,8 +64,8 @@ trait AutoPays[F[_]] {
   def listFor(userId: UserId): F[List[AutoPay]]
 
   /**
-    * The longest waiting active payments due by this date. Call it again after advancing these to get
-    * the next ones.
+    * The longest waiting active payments due by this date. Call it again after advancing these to
+    * get the next ones.
     */
   def dueOn(date: LocalDate, limit: Int): F[List[AutoPay]]
   def deactivate(id: AutoPayId): F[Unit]
@@ -100,7 +100,7 @@ object AutoPays {
     val insert: Query[AutoPay, AutoPay] =
       sql"""INSERT INTO auto_pays (id, user_id, card_id, source_account_id,
                                     cadence, amount_minor, next_run_on, active)
-            VALUES $autoPayC
+            VALUES ($autoPayC)
             RETURNING id, user_id, card_id, source_account_id, cadence, amount_minor, next_run_on, active"""
         .query(autoPayC)
 

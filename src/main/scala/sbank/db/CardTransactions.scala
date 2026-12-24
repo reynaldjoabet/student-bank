@@ -76,7 +76,7 @@ object CardTransactions {
     val insertTx: Query[CardTransaction, CardTransaction] =
       sql"""INSERT INTO card_transactions (id, card_id, kind, amount_minor, currency, merchant,
                                             occurred_at, status, galileo_ref)
-            VALUES $txC
+            VALUES ($txC)
             RETURNING id, card_id, kind, amount_minor, currency, merchant,
                       occurred_at, status, galileo_ref""".query(txC)
 
@@ -99,7 +99,7 @@ object CardTransactions {
 
     val insertDispute: Query[Dispute, Dispute] =
       sql"""INSERT INTO disputes (id, transaction_id, user_id, reason, status, opened_at, resolved_at)
-            VALUES $disputeC
+            VALUES ($disputeC)
             RETURNING id, transaction_id, user_id, reason, status, opened_at, resolved_at"""
         .query(disputeC)
 

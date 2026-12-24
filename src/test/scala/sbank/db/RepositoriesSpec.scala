@@ -1,7 +1,7 @@
 package sbank.db
 
-import java.time.temporal.ChronoUnit
 import java.time.{Instant, LocalDate}
+import java.time.temporal.ChronoUnit
 
 import scala.concurrent.duration.*
 
@@ -34,7 +34,7 @@ final class RepositoriesSpec extends CatsEffectSuite {
     val loans         = Loans.make[IO](pool)
     val accounts      = LinkedAccounts.make[IO](pool)
     val autoPays      = AutoPays.make[IO](pool)
-    val points        = Points.make[IO](pool)
+    val points        = sbank.db.Points.make[IO](pool)
     val education     = Education.make[IO](pool)
     val taxDocs       = TaxDocs.make[IO](pool)
     val notifications = Notifications.make[IO](pool)
@@ -130,9 +130,12 @@ final class RepositoriesSpec extends CatsEffectSuite {
   test("the pool uses the configured database and time limits") {
     TestDatabase.config.use { config =>
       TestDatabase.poolOf(config).use { pool =>
-        val settings = sql"""SELECT concat_ws(' ', current_database(), current_setting('application_name'),
+        val settings =
+          sql"""SELECT concat_ws(' ', current_database(), current_setting('application_name'),
                                current_setting('statement_timeout'), current_setting('lock_timeout'),
-                               current_setting('idle_in_transaction_session_timeout'))""".query(text)
+                               current_setting('idle_in_transaction_session_timeout'))""".query(
+            text
+          )
         pool
           .use(_.unique(settings))
           .assertEquals(s"${config.database.value} student-bank-test 20s 5s 1min")
@@ -154,10 +157,10 @@ final class RepositoriesSpec extends CatsEffectSuite {
 
   withDatabase("rows come back as they were stored") { db =>
     for {
-      user    <- db.user(1)
-      card    <- db.card(user, 1)
-      tx      <- db.transaction(card)
-      loan     = Loan(
+      user <- db.user(1)
+      card <- db.card(user, 1)
+      tx   <- db.transaction(card)
+      loan  = Loan(
                LoanId.assume(Uuids.timeOrdered()),
                user.id,
                LoanKind.Student,
@@ -169,7 +172,7 @@ final class RepositoriesSpec extends CatsEffectSuite {
                now,
                None
              )
-      account  = LinkedBankAccount(
+      account = LinkedBankAccount(
                   LinkedAccountId.assume(Uuids.timeOrdered()),
                   user.id,
                   RoutingNumber("021000021"),
@@ -178,7 +181,7 @@ final class RepositoriesSpec extends CatsEffectSuite {
                   None,
                   now
                 )
-      autoPay  = AutoPay(
+      autoPay = AutoPay(
                   AutoPayId.assume(Uuids.timeOrdered()),
                   user.id,
                   card.id,
@@ -197,7 +200,7 @@ final class RepositoriesSpec extends CatsEffectSuite {
                    LocalDate.of(2027, 1, 31),
                    now
                  )
-      event    = NotificationEvent(
+      event = NotificationEvent(
                 NotificationId.assume(Uuids.timeOrdered()),
                 user.id,
                 NotificationKind.EducationNew,
@@ -208,37 +211,37 @@ final class RepositoriesSpec extends CatsEffectSuite {
                 None,
                 now
               )
-      pref     = NotificationPref(user.id, NotificationKind.Support, NotificationChannel.Sms, false)
-      _       <- db.users.find(user.id).assertEquals(Some(user))
-      _       <- db.users.findByEmail(user.email).assertEquals(Some(user))
-      _       <- db.cards.listFor(user.id).assertEquals(List(card))
-      _       <- db.transactions.listFor(user.id, card.id, 10).assertEquals(List(tx))
-      _       <- db.loans.insert(loan).assertEquals(loan)
-      _       <- db.loans.listFor(user.id).assertEquals(List(loan))
-      _       <- db.accounts.add(account).assertEquals(account)
-      _       <- db.accounts.listFor(user.id).assertEquals(List(account))
-      _       <- db.autoPays.insert(autoPay).assertEquals(autoPay)
-      _       <- db.autoPays.listFor(user.id).assertEquals(List(autoPay))
-      _       <- db.autoPays.dueOn(autoPay.nextRunOn, 10).assertEquals(List(autoPay))
-      _       <- db.autoPays.dueOn(autoPay.nextRunOn.minusDays(1), 10).assertEquals(Nil)
-      _       <- db.taxDocs.insert(document).assertEquals(document)
-      _       <- db.taxDocs.listFor(user.id).assertEquals(List(document))
-      _       <- db.notifications.insertEvent(event).assertEquals(event)
-      _       <- db.notifications.listFor(user.id, 10).assertEquals(List(event))
-      _       <- db.notifications.upsertPref(pref)
-      _       <- db.notifications.upsertPref(pref.copy(enabled = true))
-      _       <- db.notifications.prefsFor(user.id).assertEquals(List(pref.copy(enabled = true)))
-      video   <- db.video
-      _       <- db.education.find(video.id).assertEquals(Some(video))
-      _       <- db.education.listVideos(10).assertEquals(List(video))
+      pref   = NotificationPref(user.id, NotificationKind.Support, NotificationChannel.Sms, false)
+      _     <- db.users.find(user.id).assertEquals(Some(user))
+      _     <- db.users.findByEmail(user.email).assertEquals(Some(user))
+      _     <- db.cards.listFor(user.id).assertEquals(List(card))
+      _     <- db.transactions.listFor(user.id, card.id, 10).assertEquals(List(tx))
+      _     <- db.loans.insert(loan).assertEquals(loan)
+      _     <- db.loans.listFor(user.id).assertEquals(List(loan))
+      _     <- db.accounts.add(account).assertEquals(account)
+      _     <- db.accounts.listFor(user.id).assertEquals(List(account))
+      _     <- db.autoPays.insert(autoPay).assertEquals(autoPay)
+      _     <- db.autoPays.listFor(user.id).assertEquals(List(autoPay))
+      _     <- db.autoPays.dueOn(autoPay.nextRunOn, 10).assertEquals(List(autoPay))
+      _     <- db.autoPays.dueOn(autoPay.nextRunOn.minusDays(1), 10).assertEquals(Nil)
+      _     <- db.taxDocs.insert(document).assertEquals(document)
+      _     <- db.taxDocs.listFor(user.id).assertEquals(List(document))
+      _     <- db.notifications.insertEvent(event).assertEquals(event)
+      _     <- db.notifications.listFor(user.id, 10).assertEquals(List(event))
+      _     <- db.notifications.upsertPref(pref)
+      _     <- db.notifications.upsertPref(pref.copy(enabled = true))
+      _     <- db.notifications.prefsFor(user.id).assertEquals(List(pref.copy(enabled = true)))
+      video <- db.video
+      _     <- db.education.find(video.id).assertEquals(Some(video))
+      _     <- db.education.listVideos(10).assertEquals(List(video))
     } yield ()
   }
 
   // ---- unique values ----
 
   withDatabase("an email, phone or SSN that is taken is reported, not thrown") { db =>
-    val ssn   = SsnHash.assume("a" * 64)
-    val last4 = SsnLast4("6789")
+    val ssn             = SsnHash.assume("a" * 64)
+    val last4           = SsnLast4("6789")
     def kyc(user: User) =
       db.users.updateKyc(user.id, KycStatus.Approved, Some(ssn), Some(last4), None)
     for {
@@ -248,12 +251,12 @@ final class RepositoriesSpec extends CatsEffectSuite {
       _      <- db.users
              .create(first.copy(id = newId, phone = PhoneE164("+15555559999")))
              .assertEquals(Left(Users.Taken.Email))
-      _      <- db.users
+      _ <- db.users
              .create(first.copy(id = newId, email = Email("other@example.com")))
              .assertEquals(Left(Users.Taken.Phone))
-      _      <- kyc(first).assertEquals(Right(()))
-      _      <- kyc(second).assertEquals(Left(Users.Taken.Ssn))
-      _      <- db.users.find(second.id).map(_.map(_.kycStatus)).assertEquals(Some(KycStatus.NotStarted))
+      _ <- kyc(first).assertEquals(Right(()))
+      _ <- kyc(second).assertEquals(Left(Users.Taken.Ssn))
+      _ <- db.users.find(second.id).map(_.map(_.kycStatus)).assertEquals(Some(KycStatus.NotStarted))
     } yield ()
   }
 
@@ -277,7 +280,8 @@ final class RepositoriesSpec extends CatsEffectSuite {
       _     <- db.transactions.listFor(other.id, card.id, 10).assertEquals(Nil)
       _     <- db.cards.find(owner.id, card.id).assertEquals(Some(card))
       _     <- db.cards.setStatus(owner.id, card.id, CardStatus.Frozen).assertEquals(true)
-      _     <- db.cards.find(owner.id, card.id).map(_.map(_.status)).assertEquals(Some(CardStatus.Frozen))
+      _     <-
+        db.cards.find(owner.id, card.id).map(_.map(_.status)).assertEquals(Some(CardStatus.Frozen))
     } yield ()
   }
 
@@ -337,8 +341,10 @@ final class RepositoriesSpec extends CatsEffectSuite {
       _     <- db.notifications.markRead(other.id, note.id, now).assertEquals(false)
       _     <- db.notifications.listFor(owner.id, 1).map(_.map(_.readAt)).assertEquals(List(None))
       _     <- db.notifications.markRead(owner.id, note.id, now).assertEquals(true)
-      _     <- db.notifications.markRead(owner.id, note.id, now.plus(1, ChronoUnit.DAYS)).assertEquals(true)
-      _     <- db.notifications.listFor(owner.id, 1).map(_.map(_.readAt)).assertEquals(List(Some(now)))
+      _     <- db.notifications
+             .markRead(owner.id, note.id, now.plus(1, ChronoUnit.DAYS))
+             .assertEquals(true)
+      _ <- db.notifications.listFor(owner.id, 1).map(_.map(_.readAt)).assertEquals(List(Some(now)))
     } yield ()
   }
 
@@ -349,29 +355,30 @@ final class RepositoriesSpec extends CatsEffectSuite {
       user <- db.user(1)
       card <- db.card(user, 1)
       tx   <- db.transaction(card)
-      _    <- List.fill(10)(()).parTraverse_(_ =>
-             db.pointsService.awardForPurchase(user.id, tx.id, 10_000L)
-           )
-      _    <- db.points.balanceFor(user.id).assertEquals(100L)
+      _    <- List
+             .fill(10)(())
+             .parTraverse_(_ => db.pointsService.awardForPurchase(user.id, tx.id, 10_000L))
+      _ <- db.points.balanceFor(user.id).assertEquals(100L)
     } yield ()
   }
 
   withDatabase("a video rewards a user once, however often it is completed") { db =>
     for {
-      user    <- db.user(1)
-      video   <- db.video
-      _       <- db.progress(user, video, 30, completed = false)
-      _       <- db.pointsService
+      user  <- db.user(1)
+      video <- db.video
+      _     <- db.progress(user, video, 30, completed = false)
+      _     <- db.pointsService
              .awardForVideo(user.id, video.id)
              .assertEquals(Left(PointsService.Error.ProgressIncomplete))
       _       <- db.progress(user, video, 60, completed = true)
-      results <- List.fill(10)(()).parTraverse(_ => db.pointsService.awardForVideo(user.id, video.id))
-      _        = assertEquals(results.count(_.isRight), 1)
-      _       <- db.progress(user, video, 60, completed = true)
-      _       <- db.pointsService
+      results <-
+        List.fill(10)(()).parTraverse(_ => db.pointsService.awardForVideo(user.id, video.id))
+      _  = assertEquals(results.count(_.isRight), 1)
+      _ <- db.progress(user, video, 60, completed = true)
+      _ <- db.pointsService
              .awardForVideo(user.id, video.id)
              .assertEquals(Left(PointsService.Error.AlreadyRewarded))
-      _       <- db.points.balanceFor(user.id).assertEquals(50L)
+      _ <- db.points.balanceFor(user.id).assertEquals(50L)
     } yield ()
   }
 
@@ -390,13 +397,14 @@ final class RepositoriesSpec extends CatsEffectSuite {
       card    <- db.card(user, 1)
       tx      <- db.transaction(card)
       _       <- db.pointsService.awardForPurchase(user.id, tx.id, 10_000L)
-      results <- List.fill(10)(()).parTraverse(_ =>
-                   db.pointsService.redeem(user.id, sbank.domain.Points(60), card.id)
-                 )
-      _        = assertEquals(results.count(_ == Right(60L)), 1)
-      _        = assertEquals(results.count(_ == Left(PointsService.Error.InsufficientPoints)), 9)
-      _       <- db.points.balanceFor(user.id).assertEquals(40L)
-      _       <- db.balanceOf(user, card).assertEquals(Some(-60L))
+      results <-
+        List
+          .fill(10)(())
+          .parTraverse(_ => db.pointsService.redeem(user.id, sbank.domain.Points(60), card.id))
+      _  = assertEquals(results.count(_ == Right(60L)), 1)
+      _  = assertEquals(results.count(_ == Left(PointsService.Error.InsufficientPoints)), 9)
+      _ <- db.points.balanceFor(user.id).assertEquals(40L)
+      _ <- db.balanceOf(user, card).assertEquals(Some(-60L))
     } yield ()
   }
 
@@ -411,8 +419,8 @@ final class RepositoriesSpec extends CatsEffectSuite {
       _     <- db.pointsService
              .redeem(user.id, sbank.domain.Points(60), card.id)
              .assertEquals(Left(PointsService.Error.CardNotFound))
-      _     <- db.points.balanceFor(user.id).assertEquals(100L)
-      _     <- db.balanceOf(other, card).assertEquals(Some(0L))
+      _ <- db.points.balanceFor(user.id).assertEquals(100L)
+      _ <- db.balanceOf(other, card).assertEquals(Some(0L))
     } yield ()
   }
 

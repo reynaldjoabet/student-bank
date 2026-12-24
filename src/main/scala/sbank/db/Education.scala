@@ -65,7 +65,7 @@ object Education {
 
     val upsertVideo: Query[EducationVideo, EducationVideo] =
       sql"""INSERT INTO education_videos (id, youtube_id, title, description, duration_sec, points_reward, published_at)
-            VALUES $videoC
+            VALUES ($videoC)
             ON CONFLICT (youtube_id) DO UPDATE
               SET title = EXCLUDED.title, description = EXCLUDED.description,
                   duration_sec = EXCLUDED.duration_sec, points_reward = EXCLUDED.points_reward
@@ -88,7 +88,7 @@ object Education {
 
     val saveProgress: Query[WatchProgress, WatchProgress] =
       sql"""INSERT INTO watch_progress (id, user_id, video_id, seconds_watched, completed, rewarded_at)
-            VALUES $progressC
+            VALUES ($progressC)
             ON CONFLICT (user_id, video_id) DO UPDATE
               SET seconds_watched = GREATEST(watch_progress.seconds_watched, EXCLUDED.seconds_watched),
                   completed       = watch_progress.completed OR EXCLUDED.completed

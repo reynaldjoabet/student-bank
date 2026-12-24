@@ -94,7 +94,7 @@ object PointsService {
         case None    => Async[F].pure(Left(Error.VideoNotFound))
         case Some(v) =>
           for {
-            now   <- Async[F].delay(Instant.now())
+            now  <- Async[F].delay(Instant.now())
             entry = PointsLedger(
                       id = PointsLedgerId.assume(Uuids.timeOrdered()),
                       userId = userId,

@@ -64,7 +64,7 @@ object Notifications {
 
     val upsertPref: Command[NotificationPref] =
       sql"""INSERT INTO notification_prefs (user_id, kind, channel, enabled)
-            VALUES $prefC
+            VALUES ($prefC)
             ON CONFLICT (user_id, kind, channel) DO UPDATE SET enabled = EXCLUDED.enabled""".command
 
     val prefsFor: Query[UserId, NotificationPref] =
@@ -74,7 +74,7 @@ object Notifications {
     val insertEvent: Query[NotificationEvent, NotificationEvent] =
       sql"""INSERT INTO notification_events (id, user_id, kind, title, body, channel,
                                               delivered_at, read_at, created_at)
-            VALUES $eventC
+            VALUES ($eventC)
             RETURNING id, user_id, kind, title, body, channel, delivered_at, read_at, created_at"""
         .query(eventC)
 

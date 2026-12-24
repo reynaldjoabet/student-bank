@@ -61,8 +61,8 @@ object Points {
       def rewardVideo(videoId: EducationVideoId, entry: PointsLedger): F[Boolean] =
         inTransaction { session =>
           for {
-            claim   <- session.prepare(Q.claimReward)
-            result  <- claim.execute(
+            claim  <- session.prepare(Q.claimReward)
+            result <- claim.execute(
                         (entry.createdAt.atOffset(ZoneOffset.UTC), entry.userId, videoId)
                       )
             claimed <- RowCount.oneOrNone(result)
@@ -121,13 +121,13 @@ object Points {
     val insert: Command[PointsLedger] =
       sql"""INSERT INTO points_ledger (id, user_id, kind, amount, cents_value, related_transaction_id,
                                         related_video_id, note, created_at)
-            VALUES $ledgerC""".command
+            VALUES ($ledgerC)""".command
 
     // Uses the unique index points_earned_tx_key.
     val earnOnce: Command[PointsLedger] =
       sql"""INSERT INTO points_ledger (id, user_id, kind, amount, cents_value, related_transaction_id,
                                         related_video_id, note, created_at)
-            VALUES $ledgerC
+            VALUES ($ledgerC)
             ON CONFLICT (related_transaction_id)
               WHERE kind = 'earn' AND related_transaction_id IS NOT NULL
               DO NOTHING""".command
