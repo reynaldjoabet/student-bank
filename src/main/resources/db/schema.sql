@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- ---------- Cards ----------
 
--- balance_minor is updated on every transaction and is not indexed, so leave
+-- balance_minor changes often and is not indexed, so leave
 -- page headroom for HOT updates.
 CREATE TABLE IF NOT EXISTS cards (
     id              UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -139,7 +139,6 @@ CREATE TABLE IF NOT EXISTS linked_bank_accounts (
 -- LinkedAccounts.listFor: WHERE user_id = ? ORDER BY added_at
 CREATE INDEX IF NOT EXISTS linked_accounts_user_added_idx ON linked_bank_accounts(user_id, added_at);
 
--- next_run_on is advanced after every run; keep headroom for HOT updates.
 CREATE TABLE IF NOT EXISTS auto_pays (
     id                  UUID PRIMARY KEY DEFAULT uuidv7(),
     user_id             UUID         NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -149,7 +148,7 @@ CREATE TABLE IF NOT EXISTS auto_pays (
     amount_minor        BIGINT       NOT NULL CHECK (amount_minor > 0),
     next_run_on         DATE         NOT NULL,
     active              BOOLEAN      NOT NULL DEFAULT true
-) WITH (fillfactor = 90);
+);
 
 -- AutoPays.dueOn: WHERE active AND next_run_on <= ?
 CREATE INDEX IF NOT EXISTS auto_pays_next_run_idx ON auto_pays(next_run_on) WHERE active;
@@ -182,6 +181,16 @@ CREATE INDEX IF NOT EXISTS points_user_created_idx
 -- FK: SET NULL from card_transactions. Most rows have no related transaction.
 CREATE INDEX IF NOT EXISTS points_related_tx_idx
     ON points_ledger(related_transaction_id) WHERE related_transaction_id IS NOT NULL;
+
+-- A purchase earns points once, also when the request is repeated (Points.earnForPurchase).
+CREATE UNIQUE INDEX IF NOT EXISTS points_earned_tx_key
+    ON points_ledger(related_transaction_id)
+    WHERE kind = 'earn' AND related_transaction_id IS NOT NULL;
+-- A video rewards a user once. watch_progress.rewarded_at decides (Points.rewardVideo);
+-- this stops any other code from paying twice.
+CREATE UNIQUE INDEX IF NOT EXISTS points_earned_video_key
+    ON points_ledger(user_id, related_video_id)
+    WHERE kind = 'earn' AND related_video_id IS NOT NULL;
 
 -- ---------- Education ----------
 

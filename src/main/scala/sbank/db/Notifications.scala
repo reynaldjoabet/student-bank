@@ -1,32 +1,32 @@
 package sbank.db
 
 import cats.effect.{Concurrent, Resource}
-import cats.syntax.all.toFlatMapOps
-import cats.syntax.all.toFunctorOps
+import cats.syntax.all.*
 
 import sbank.domain.*
 import skunk.*
 import skunk.codec.all.*
 import skunk.implicits.*
 
-//import cats.syntax.functor.toFunctorOps
 trait Notifications[F[_]] {
 
   def upsertPref(p: NotificationPref): F[Unit]
   def prefsFor(userId: UserId): F[List[NotificationPref]]
   def insertEvent(e: NotificationEvent): F[NotificationEvent]
   def listFor(userId: UserId, limit: Int): F[List[NotificationEvent]]
-  def markRead(id: NotificationId, at: java.time.Instant): F[Unit]
+
+  /**
+    * `false` if this user has no such notification. Reading it again keeps the first time.
+    */
+  def markRead(userId: UserId, id: NotificationId, at: java.time.Instant): F[Boolean]
 
 }
 
 object Notifications {
 
   import Codecs.{
-    notificationChannel,
     notificationEvent as eventC,
     notificationId as eventIdC,
-    notificationKind,
     notificationPref as prefC,
     userId as userIdC
   }
@@ -52,13 +52,12 @@ object Notifications {
           )
         )
 
-      def markRead(id: NotificationId, at: java.time.Instant): F[Unit] =
-        pool
-          .use(
-            _.prepare(Q.markRead)
-              .flatMap(_.execute((at.atOffset(java.time.ZoneOffset.UTC), id)))
-          )
-          .void
+      def markRead(userId: UserId, id: NotificationId, at: java.time.Instant): F[Boolean] =
+        pool.use(
+          _.prepare(Q.markRead)
+            .flatMap(_.execute((at.atOffset(java.time.ZoneOffset.UTC), id, userId)))
+            .flatMap(RowCount.oneOrNone)
+        )
     }
 
   private object Q {
@@ -70,7 +69,7 @@ object Notifications {
 
     val prefsFor: Query[UserId, NotificationPref] =
       sql"""SELECT user_id, kind, channel, enabled FROM notification_prefs
-            WHERE user_id = $userIdC""".query(prefC)
+            WHERE user_id = $userIdC ORDER BY kind, channel""".query(prefC)
 
     val insertEvent: Query[NotificationEvent, NotificationEvent] =
       sql"""INSERT INTO notification_events (id, user_id, kind, title, body, channel,
@@ -84,10 +83,9 @@ object Notifications {
             FROM notification_events WHERE user_id = $userIdC
             ORDER BY created_at DESC LIMIT $int4""".query(eventC)
 
-    val markRead: Command[(java.time.OffsetDateTime, NotificationId)] =
-      sql"UPDATE notification_events SET read_at = $timestamptz WHERE id = $eventIdC".command
-
-    val _ = (notificationKind, notificationChannel) // silence unused-import
+    val markRead: Command[(java.time.OffsetDateTime, NotificationId, UserId)] =
+      sql"""UPDATE notification_events SET read_at = COALESCE(read_at, $timestamptz)
+            WHERE id = $eventIdC AND user_id = $userIdC""".command
 
   }
 

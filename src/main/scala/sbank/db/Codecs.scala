@@ -1,11 +1,10 @@
 package sbank.db
 
-import java.time.{Instant, LocalDate, ZoneOffset}
+import java.time.ZoneOffset
 
 import sbank.domain.*
 import skunk.*
 import skunk.codec.all.*
-import org.typelevel.twiddles.syntax.*
 import io.github.iltotore.iron.constraint.all.*
 import io.github.iltotore.iron.skunk.*
 
@@ -273,315 +272,63 @@ object Codecs {
     timestamptz.imap(_.toInstant)(_.atOffset(ZoneOffset.UTC))
 
   // ---- aggregates ----
-  // skunk 1.x's `*:` chain produces right-nested Tuple2 pairs `(A, (B, (C, ...)))`.
-  // Case class Mirrors are flat tuples `(A, B, C, ...)`, so `.to[T]` cannot derive
-  // an Iso for >2 fields. We bridge with explicit `imap` and nested destructuring.
+  // The columns in the order of the case class's fields, so `.to` can turn them into it.
+  // `*:` has to be the one from `skunk.*`: `org.typelevel.twiddles.syntax.*` gives nested tuples.
 
   val user: Codec[User] =
-    (userId *: email *: phone *: passwordHash *: fullName *: ssnHash.opt *: ssnLast4.opt *: date.opt *:
-      kycStatus *: creditScore.opt *: instant.opt *: instant).imap {
-      case (
-            id,
-            (em, (ph, (pw, (fn, (sh, (sl, (dob, (kyc, (cs, (csa, ca))))))))))
-          ) =>
-        User(id, em, ph, pw, fn, sh, sl, dob, kyc, cs, csa, ca)
-    }(u =>
-      (
-        u.id,
-        (
-          u.email,
-          (
-            u.phone,
-            (
-              u.passwordHash,
-              (
-                u.fullName,
-                (
-                  u.ssnHash,
-                  (
-                    u.ssnLast4,
-                    (
-                      u.dateOfBirth,
-                      (
-                        u.kycStatus,
-                        (
-                          u.cachedCreditScore,
-                          (u.cachedCreditScoreAt, u.createdAt)
-                        )
-                      )
-                    )
-                  )
-                )
-              )
-            )
-          )
-        )
-      )
-    )
+    (userId *: email *: phone *: passwordHash *: fullName *: ssnHash.opt *: ssnLast4.opt *: date.opt *: kycStatus *: creditScore.opt *: instant.opt *: instant)
+      .to[User]
 
   val card: Codec[Card] =
-    (cardId *: userId *: galileoPrn *: cardToken *: cardBrand *: last4 *: cardExpiry *: cardStatus *:
-      creditLimit *: int8 *: aprBps *: instant.opt *: instant).imap {
-      case (
-            id,
-            (
-              uid,
-              (
-                prn,
-                (tok, (br, (l4, (exp, (st, (cl, (bal, (apr, (iss, ca)))))))))
-              )
-            )
-          ) =>
-        Card(id, uid, prn, tok, br, l4, exp, st, cl, bal, apr, iss, ca)
-    }(c =>
-      (
-        c.id,
-        (
-          c.userId,
-          (
-            c.galileoPrn,
-            (
-              c.token,
-              (
-                c.brand,
-                (
-                  c.last4,
-                  (
-                    c.expiry,
-                    (
-                      c.status,
-                      (
-                        c.creditLimit,
-                        (c.balanceMinor, (c.aprBps, (c.issuedAt, c.createdAt)))
-                      )
-                    )
-                  )
-                )
-              )
-            )
-          )
-        )
-      )
-    )
+    (cardId *: userId *: galileoPrn *: cardToken *: cardBrand *: last4 *: cardExpiry *: cardStatus *: creditLimit *: int8 *: aprBps *: instant.opt *: instant)
+      .to[Card]
 
   val transaction: Codec[CardTransaction] =
-    (transactionId *: cardId *: transactionKind *: amountMinor *: currency *: title.opt *:
-      instant *: transactionStatus *: varchar(128).opt).imap {
-      case (id, (cid, (k, (amt, (cur, (mer, (occ, (st, ref)))))))) =>
-        CardTransaction(id, cid, k, amt, cur, mer, occ, st, ref)
-    }(t =>
-      (
-        t.id,
-        (
-          t.cardId,
-          (
-            t.kind,
-            (
-              t.amountMinor,
-              (
-                t.currency,
-                (t.merchant, (t.occurredAt, (t.status, t.galileoRef)))
-              )
-            )
-          )
-        )
-      )
-    )
+    (transactionId *: cardId *: transactionKind *: amountMinor *: currency *: title.opt *: instant *: transactionStatus *: varchar(128).opt)
+      .to[CardTransaction]
 
   val dispute: Codec[Dispute] =
     (disputeId *: transactionId *: userId *: body *: disputeStatus *: instant *: instant.opt)
-      .imap { case (id, (tid, (uid, (r, (st, (oa, ra)))))) =>
-        Dispute(id, tid, uid, r, st, oa, ra)
-      }(d =>
-        (
-          d.id,
-          (
-            d.transactionId,
-            (d.userId, (d.reason, (d.status, (d.openedAt, d.resolvedAt))))
-          )
-        )
-      )
+      .to[Dispute]
 
   val loan: Codec[Loan] =
-    (loanId *: userId *: loanKind *: positiveAmount *: aprBps *: int4 *: loanStatus *: int8 *:
-      instant *: instant.opt).imap {
-      case (id, (uid, (k, (prin, (apr, (tm, (st, (rem, (aa, da))))))))) =>
-        Loan(id, uid, k, prin, apr, tm, st, rem, aa, da)
-    }(l =>
-      (
-        l.id,
-        (
-          l.userId,
-          (
-            l.kind,
-            (
-              l.principalMinor,
-              (
-                l.aprBps,
-                (
-                  l.termMonths,
-                  (l.status, (l.remainingMinor, (l.appliedAt, l.disbursedAt)))
-                )
-              )
-            )
-          )
-        )
-      )
-    )
+    (loanId *: userId *: loanKind *: positiveAmount *: aprBps *: int4 *: loanStatus *: int8 *: instant *: instant.opt)
+      .to[Loan]
 
   val linkedAccount: Codec[LinkedBankAccount] =
-    (linkedAccountId *: userId *: routingNumber *: last4 *: fullName *: varchar(
-      128
-    ).opt *: instant).imap { case (id, (uid, (rn, (l4, (fn, (pid, at)))))) =>
-      LinkedBankAccount(id, uid, rn, l4, fn, pid, at)
-    }(a =>
-      (
-        a.id,
-        (
-          a.userId,
-          (
-            a.routingNumber,
-            (a.accountNumberLast4, (a.holderName, (a.plaidItemId, a.addedAt)))
-          )
-        )
-      )
-    )
+    (linkedAccountId *: userId *: routingNumber *: last4 *: fullName *: varchar(128).opt *: instant)
+      .to[LinkedBankAccount]
 
   val autoPay: Codec[AutoPay] =
     (autoPayId *: userId *: cardId *: linkedAccountId *: autoPayCadence *: positiveAmount *: date *: bool)
-      .imap { case (id, (uid, (cid, (src, (cad, (amt, (nxt, act))))))) =>
-        AutoPay(id, uid, cid, src, cad, amt, nxt, act)
-      }(a =>
-        (
-          a.id,
-          (
-            a.userId,
-            (
-              a.cardId,
-              (
-                a.sourceAccountId,
-                (a.cadence, (a.amountMinor, (a.nextRunOn, a.active)))
-              )
-            )
-          )
-        )
-      )
+      .to[AutoPay]
 
   val pointsLedger: Codec[PointsLedger] =
-    (pointsLedgerId *: userId *: pointsKind *: points *: int8 *: transactionId.opt *: educationVideoId.opt *:
-      title.opt *: instant).imap { case (id, (uid, (k, (amt, (cv, (rtid, (rvid, (n, ca)))))))) =>
-      PointsLedger(id, uid, k, amt, cv, rtid, rvid, n, ca)
-    }(p =>
-      (
-        p.id,
-        (
-          p.userId,
-          (
-            p.kind,
-            (
-              p.amount,
-              (
-                p.centsValue,
-                (
-                  p.relatedTransactionId,
-                  (p.relatedVideoId, (p.note, p.createdAt))
-                )
-              )
-            )
-          )
-        )
-      )
-    )
+    (pointsLedgerId *: userId *: pointsKind *: points *: int8 *: transactionId.opt *: educationVideoId.opt *: title.opt *: instant)
+      .to[PointsLedger]
 
   val educationVideo: Codec[EducationVideo] =
     (educationVideoId *: youtubeId *: title *: body *: int4 *: points *: instant)
-      .imap { case (id, (yt, (t, (desc, (dur, (pts, pa)))))) =>
-        EducationVideo(id, yt, t, desc, dur, pts, pa)
-      }(v =>
-        (
-          v.id,
-          (
-            v.youtubeId,
-            (
-              v.title,
-              (
-                v.description,
-                (v.durationSeconds, (v.pointsReward, v.publishedAt))
-              )
-            )
-          )
-        )
-      )
+      .to[EducationVideo]
 
   val watchProgress: Codec[WatchProgress] =
     (watchProgressId *: userId *: educationVideoId *: int4 *: bool *: instant.opt)
-      .imap { case (id, (uid, (vid, (sw, (comp, ra))))) =>
-        WatchProgress(id, uid, vid, sw, comp, ra)
-      }(w =>
-        (
-          w.id,
-          (
-            w.userId,
-            (w.videoId, (w.secondsWatched, (w.completed, w.rewardedAt)))
-          )
-        )
-      )
+      .to[WatchProgress]
 
   val taxDocument: Codec[TaxDocument] =
-    (taxDocumentId *: userId *: int4 *: varchar(
-      32
-    ) *: blobRef *: date *: instant).imap { case (id, (uid, (yr, (dt, (br, (io, ca)))))) =>
-      TaxDocument(id, uid, yr, dt, br, io, ca)
-    }(t =>
-      (
-        t.id,
-        (
-          t.userId,
-          (t.taxYear, (t.documentType, (t.blobRef, (t.issuedOn, t.createdAt))))
-        )
-      )
-    )
+    (taxDocumentId *: userId *: int4 *: varchar(32) *: blobRef *: date *: instant)
+      .to[TaxDocument]
 
   val notificationPref: Codec[NotificationPref] =
-    (userId *: notificationKind *: notificationChannel *: bool).imap { case (uid, (k, (ch, en))) =>
-      NotificationPref(uid, k, ch, en)
-    }(p => (p.userId, (p.kind, (p.channel, p.enabled))))
+    (userId *: notificationKind *: notificationChannel *: bool)
+      .to[NotificationPref]
 
   val notificationEvent: Codec[NotificationEvent] =
-    (notificationId *: userId *: notificationKind *: title *: body *: notificationChannel *:
-      instant.opt *: instant.opt *: instant).imap {
-      case (id, (uid, (k, (t, (b, (ch, (da, (ra, ca)))))))) =>
-        NotificationEvent(id, uid, k, t, b, ch, da, ra, ca)
-    }(e =>
-      (
-        e.id,
-        (
-          e.userId,
-          (
-            e.kind,
-            (
-              e.title,
-              (e.body, (e.channel, (e.deliveredAt, (e.readAt, e.createdAt))))
-            )
-          )
-        )
-      )
-    )
+    (notificationId *: userId *: notificationKind *: title *: body *: notificationChannel *: instant.opt *: instant.opt *: instant)
+      .to[NotificationEvent]
 
   val supportTicket: Codec[SupportTicket] =
-    (supportTicketId *: userId *: varchar(
-      16
-    ) *: title *: body *: instant *: instant.opt).imap {
-      case (id, (uid, (ch, (subj, (b, (ca, cla)))))) =>
-        SupportTicket(id, uid, ch, subj, b, ca, cla)
-    }(t =>
-      (
-        t.id,
-        (
-          t.userId,
-          (t.channel, (t.subject, (t.body, (t.createdAt, t.closedAt))))
-        )
-      )
-    )
+    (supportTicketId *: userId *: varchar(16) *: title *: body *: instant *: instant.opt)
+      .to[SupportTicket]
 
 }

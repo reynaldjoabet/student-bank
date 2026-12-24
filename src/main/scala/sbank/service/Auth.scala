@@ -24,13 +24,8 @@ trait Auth[F[_]] {
 
 object Auth {
 
-  sealed trait Error derives CanEqual
-  object Error {
-
-    case object EmailTaken         extends Error
-    case object PasswordTooWeak    extends Error
-    case object InvalidCredentials extends Error
-
+  enum Error derives CanEqual {
+    case EmailTaken, PhoneTaken, PasswordTooWeak, InvalidCredentials
   }
 
   def make[F[_]: Sync](users: Users[F]): Auth[F] = new Auth[F] {
@@ -48,7 +43,7 @@ object Auth {
             case Some(_) => Sync[F].pure(Left(Error.EmailTaken))
             case None    =>
               for {
-                hash <- Sync[F].delay(
+                hash <- Sync[F].blocking(
                           Password
                             .hash(password)
                             .`with`(com.password4j.AlgorithmFinder.getBcryptInstance)
@@ -70,18 +65,26 @@ object Auth {
                       createdAt = now
                     )
                 saved <- users.create(u)
-              } yield Right(saved)
+              } yield saved.leftMap {
+                case Users.Taken.Phone => Error.PhoneTaken
+                // A new user has no SSN yet, so this is the email.
+                case Users.Taken.Email | Users.Taken.Ssn => Error.EmailTaken
+              }
           }
       }
 
     def login(email: Email, password: String): F[Either[Error, User]] =
-      users.findByEmail(email).map {
-        case Some(u)
-            if Password
-              .check(password, u.passwordHash.value)
-              .`with`(com.password4j.AlgorithmFinder.getBcryptInstance) =>
-          Right(u)
-        case _ => Left(Error.InvalidCredentials)
+      users.findByEmail(email).flatMap {
+        case None    => Sync[F].pure(Left(Error.InvalidCredentials))
+        case Some(u) =>
+          // Slow on purpose, so not on the threads that serve requests.
+          Sync[F]
+            .blocking(
+              Password
+                .check(password, u.passwordHash.value)
+                .`with`(com.password4j.AlgorithmFinder.getBcryptInstance)
+            )
+            .map(matches => if (matches) Right(u) else Left(Error.InvalidCredentials))
       }
   }
 

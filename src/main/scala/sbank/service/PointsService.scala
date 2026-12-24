@@ -5,7 +5,7 @@ import java.time.Instant
 import cats.effect.*
 import cats.syntax.all.*
 
-import sbank.db.{Cards, Education, Points as PointsRepo}
+import sbank.db.{Education, Points as PointsRepo}
 import sbank.domain.*
 
 /**
@@ -42,15 +42,8 @@ trait PointsService[F[_]] {
 
 object PointsService {
 
-  sealed trait Error
-  object Error {
-
-    case object VideoNotFound      extends Error
-    case object AlreadyRewarded    extends Error
-    case object ProgressIncomplete extends Error
-    case object InsufficientPoints extends Error
-    case object CardNotFound       extends Error
-
+  enum Error derives CanEqual {
+    case VideoNotFound, AlreadyRewarded, ProgressIncomplete, InsufficientPoints, CardNotFound
   }
 
   /**
@@ -60,7 +53,6 @@ object PointsService {
 
   def make[F[_]: Async](
       points: PointsRepo[F],
-      cards: Cards[F],
       education: Education[F]
   ): PointsService[F] = new PointsService[F] {
 
@@ -77,7 +69,7 @@ object PointsService {
           .delay(Instant.now())
           .flatMap(now =>
             points
-              .append(
+              .earnForPurchase(
                 PointsLedger(
                   id = PointsLedgerId.assume(Uuids.timeOrdered()),
                   userId = userId,
@@ -101,31 +93,29 @@ object PointsService {
       education.find(videoId).flatMap {
         case None    => Async[F].pure(Left(Error.VideoNotFound))
         case Some(v) =>
-          education.progress(userId, videoId).flatMap {
-            case None                    => Async[F].pure(Left(Error.ProgressIncomplete))
-            case Some(p) if !p.completed =>
-              Async[F].pure(Left(Error.ProgressIncomplete))
-            case Some(p) if p.rewardedAt.isDefined =>
-              Async[F].pure(Left(Error.AlreadyRewarded))
-            case Some(p) =>
-              for {
-                now <- Async[F].delay(Instant.now())
-                _   <- points.append(
-                       PointsLedger(
-                         id = PointsLedgerId.assume(Uuids.timeOrdered()),
-                         userId = userId,
-                         kind = PointsEventKind.Earn,
-                         amount = v.pointsReward,
-                         centsValue = v.pointsReward.value * 100 / PointsPerCent,
-                         relatedTransactionId = None,
-                         relatedVideoId = Some(videoId),
-                         note = Some(Title.assume(s"Education reward: ${v.title.value}")),
-                         createdAt = now
-                       )
-                     )
-                _ <- education.saveProgress(p.copy(rewardedAt = Some(now)))
-              } yield Right(v.pointsReward)
-          }
+          for {
+            now   <- Async[F].delay(Instant.now())
+            entry = PointsLedger(
+                      id = PointsLedgerId.assume(Uuids.timeOrdered()),
+                      userId = userId,
+                      kind = PointsEventKind.Earn,
+                      amount = v.pointsReward,
+                      centsValue = v.pointsReward.value * 100 / PointsPerCent,
+                      relatedTransactionId = None,
+                      relatedVideoId = Some(videoId),
+                      note = Some(Title.assume(s"Education reward: ${v.title.value}".take(200))),
+                      createdAt = now
+                    )
+            claimed <- points.rewardVideo(videoId, entry)
+            result  <- if (claimed) Async[F].pure(Right(v.pointsReward))
+                      else whyNotRewarded(userId, videoId).map(Left(_))
+          } yield result
+      }
+
+    private def whyNotRewarded(userId: UserId, videoId: EducationVideoId): F[Error] =
+      education.progress(userId, videoId).map {
+        case Some(p) if p.rewardedAt.isDefined => Error.AlreadyRewarded
+        case _                                 => Error.ProgressIncomplete
       }
 
     def redeem(
@@ -134,37 +124,25 @@ object PointsService {
         ontoCard: CardId
     ): F[Either[Error, Long]] =
       for {
-        bal <- points.balanceFor(userId)
-        out <-
-          if (bal < ptsAmount.value)
-            Async[F].pure(Left(Error.InsufficientPoints))
-          else
-            cards.find(ontoCard).flatMap {
-              case None    => Async[F].pure(Left(Error.CardNotFound))
-              case Some(_) =>
-                for {
-                  now  <- Async[F].delay(Instant.now())
-                  cents = ptsAmount.value * 100 / PointsPerCent
-                  _    <- points.append(
-                         PointsLedger(
-                           id = PointsLedgerId.assume(Uuids.timeOrdered()),
-                           userId = userId,
-                           kind = PointsEventKind.Redeem,
-                           amount = ptsAmount,
-                           centsValue = cents,
-                           relatedTransactionId = None,
-                           relatedVideoId = None,
-                           note = Some(Title.assume(s"Redeem to card $ontoCard")),
-                           createdAt = now
-                         )
-                       )
-                  _ <- cards.adjustBalance(
-                         ontoCard,
-                         -cents
-                       ) // credit reduces outstanding balance
-                } yield Right(cents)
-            }
-      } yield out
+        now  <- Async[F].delay(Instant.now())
+        cents = ptsAmount.value * 100 / PointsPerCent
+        entry = PointsLedger(
+                  id = PointsLedgerId.assume(Uuids.timeOrdered()),
+                  userId = userId,
+                  kind = PointsEventKind.Redeem,
+                  amount = ptsAmount,
+                  centsValue = cents,
+                  relatedTransactionId = None,
+                  relatedVideoId = None,
+                  note = Some(Title.assume(s"Redeem to card ${ontoCard.value}")),
+                  createdAt = now
+                )
+        result <- points.redeem(ontoCard, entry)
+      } yield result match {
+        case PointsRepo.Redemption.Redeemed           => Right(cents)
+        case PointsRepo.Redemption.InsufficientPoints => Left(Error.InsufficientPoints)
+        case PointsRepo.Redemption.CardNotFound       => Left(Error.CardNotFound)
+      }
 
     def balance(userId: UserId): F[Long] = points.balanceFor(userId)
   }

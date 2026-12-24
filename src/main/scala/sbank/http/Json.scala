@@ -159,13 +159,15 @@ object Json {
       termMonths: Int
   )
 
-  given Decoder[LoanApplyBody] = deriveDecoder
+  given Decoder[LoanApplyBody] =
+    deriveDecoder[LoanApplyBody].ensure(_.termMonths > 0, "termMonths should be positive")
 
   final case class RedeemBody(points: Points, ontoCard: CardId)
   given Decoder[RedeemBody] = deriveDecoder
 
   final case class ProgressBody(secondsWatched: Int, completed: Boolean)
-  given Decoder[ProgressBody] = deriveDecoder
+  given Decoder[ProgressBody] =
+    deriveDecoder[ProgressBody].ensure(_.secondsWatched >= 0, "secondsWatched should not be negative")
 
   final case class NotifPrefBody(
       kind: NotificationKind,

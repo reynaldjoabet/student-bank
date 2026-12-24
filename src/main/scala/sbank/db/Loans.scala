@@ -32,7 +32,7 @@ object Loans {
           _.prepare(Q.listFor).flatMap(_.stream(userId, 32).compile.toList)
         )
       def setStatus(id: LoanId, status: LoanStatus): F[Unit] =
-        pool.use(_.prepare(Q.setStatus).flatMap(_.execute((status, id)))).void
+        pool.use(_.prepare(Q.setStatus).flatMap(_.execute((status, id))).flatMap(RowCount.one))
     }
 
   private object Q {

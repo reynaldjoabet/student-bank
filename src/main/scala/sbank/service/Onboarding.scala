@@ -28,11 +28,20 @@ trait Onboarding[F[_]] {
       ssn: Ssn,
       documentImageUrl: String,
       selfieUrl: String
-  ): F[KycStatus]
+  ): F[Either[Onboarding.Error, KycStatus]]
 
 }
 
 object Onboarding {
+
+  enum Error derives CanEqual {
+
+    /**
+      * Another user has already submitted this SSN.
+      */
+    case SsnTaken
+
+  }
 
   /**
     * SSN pepper. In production this comes from a secret manager.
@@ -53,7 +62,7 @@ object Onboarding {
         ssn: Ssn,
         documentImageUrl: String,
         selfieUrl: String
-    ): F[KycStatus] =
+    ): F[Either[Error, KycStatus]] =
       for {
         // Compute SSN hash before any external call so we never log the raw SSN.
         hash   <- Async[F].delay(hmacHex(pepper.value, ssn.value))
@@ -73,25 +82,21 @@ object Onboarding {
                    case Kyc.Decision.Rejected(_) => KycStatus.Rejected
                    case Kyc.Decision.Pending(_)  => KycStatus.Pending
                  }
-        _ <- users.updateKyc(
-               userId,
-               status,
-               Some(ssnHash),
-               Some(ssnL4),
-               Some(dob)
-             )
+        saved <- users.updateKyc(
+                   userId,
+                   status,
+                   Some(ssnHash),
+                   Some(ssnL4),
+                   Some(dob)
+                 )
 
         // If approved, do the initial soft pull and cache the score.
-        _ <- status match {
-               case KycStatus.Approved =>
-                 for {
-                   score <- bureau.fico(ssnHash)
-                   now   <- Async[F].delay(Instant.now())
-                   _     <- users.cacheCreditScore(userId, score, now)
-                 } yield ()
-               case _ => Async[F].unit
-             }
-      } yield status
+        _ <- (for {
+               score <- bureau.fico(ssnHash)
+               now   <- Async[F].delay(Instant.now())
+               _     <- users.cacheCreditScore(userId, score, now)
+             } yield ()).whenA(saved.isRight && status == KycStatus.Approved)
+      } yield saved.bimap(_ => Error.SsnTaken, _ => status)
   }
 
   /**

@@ -105,6 +105,8 @@ final class Routes[F[_]: Async](
             case Right(u)                    => Created(u)
             case Left(Auth.Error.EmailTaken) =>
               Conflict(Map("error" -> "email_taken").asJson)
+            case Left(Auth.Error.PhoneTaken) =>
+              Conflict(Map("error" -> "phone_taken").asJson)
             case Left(Auth.Error.PasswordTooWeak) =>
               BadRequest(Map("error" -> "password_too_weak").asJson)
             case Left(other) =>
@@ -143,7 +145,11 @@ final class Routes[F[_]: Async](
                 b.documentImageUrl,
                 b.selfieUrl
               )
-              .flatMap(s => Accepted(Map("status" -> s.toString.toLowerCase).asJson))
+              .flatMap {
+                case Right(s) => Accepted(Map("status" -> s.toString.toLowerCase).asJson)
+                case Left(Onboarding.Error.SsnTaken) =>
+                  Conflict(Map("error" -> "ssn_taken").asJson)
+              }
           )
       )
 
@@ -161,15 +167,15 @@ final class Routes[F[_]: Async](
       authed(req)(uid => cards.listFor(uid).flatMap(Ok(_)))
 
     case req @ POST -> Root / "cards" / CardVar(cid) / "activate" =>
-      authed(req)(_ => cardSvc.activate(cid).flatMap(_ => NoContent()))
+      authed(req)(uid => cardSvc.activate(uid, cid).flatMap(_.fold(_ => NotFound(), _ => NoContent())))
 
     case req @ POST -> Root / "cards" / CardVar(cid) / "freeze" =>
-      authed(req)(_ => cardSvc.freeze(cid).flatMap(_ => NoContent()))
+      authed(req)(uid => cardSvc.freeze(uid, cid).flatMap(_.fold(_ => NotFound(), _ => NoContent())))
 
     case req @ GET -> Root / "cards" / CardVar(cid) / "transactions" :? Limit(
           limit
         ) =>
-      authed(req)(_ => cardTxs.listFor(cid, limit.getOrElse(50)).flatMap(Ok(_)))
+      authed(req)(uid => cardTxs.listFor(uid, cid, pageSize(limit, 50)).flatMap(Ok(_)))
 
     case req @ POST -> Root / "cards" / "transactions" / TxVar(
           txId
@@ -185,7 +191,7 @@ final class Routes[F[_]: Async](
             Instant.now(),
             None
           )
-          cardTxs.openDispute(d).flatMap(Created(_))
+          cardTxs.openDispute(d).flatMap(_.fold(NotFound())(Created(_)))
         }
       )
 
@@ -222,7 +228,7 @@ final class Routes[F[_]: Async](
             uid,
             b.kind,
             b.principalMinor,
-            AprBps.applyUnsafe(799),
+            AprBps(799),
             b.termMonths,
             LoanStatus.Applied,
             remainingMinor = b.principalMinor.value,
@@ -274,7 +280,7 @@ final class Routes[F[_]: Async](
     // ---- education ----
 
     case GET -> Root / "education" / "videos" :? Limit(limit) =>
-      education.listVideos(limit.getOrElse(20)).flatMap(Ok(_))
+      education.listVideos(pageSize(limit, 20)).flatMap(Ok(_))
 
     case req @ POST -> Root / "education" / "videos" / VideoVar(
           vid
@@ -306,8 +312,8 @@ final class Routes[F[_]: Async](
       authed(req)(uid => taxDocSvc.list(uid).flatMap(Ok(_)))
 
     case req @ GET -> Root / "tax-documents" / TaxDocVar(did) / "download" =>
-      authed(req)(_ =>
-        taxDocSvc.signedUrlFor(did, ttlSeconds = 300).flatMap {
+      authed(req)(uid =>
+        taxDocSvc.signedUrlFor(uid, did, ttlSeconds = 300).flatMap {
           case Some(url) => Ok(Map("url" -> url).asJson)
           case None      => NotFound()
         }
@@ -316,10 +322,14 @@ final class Routes[F[_]: Async](
     // ---- notifications ----
 
     case req @ GET -> Root / "notifications" :? Limit(limit) =>
-      authed(req)(uid => notifications.listFor(uid, limit.getOrElse(50)).flatMap(Ok(_)))
+      authed(req)(uid => notifications.listFor(uid, pageSize(limit, 50)).flatMap(Ok(_)))
 
     case req @ POST -> Root / "notifications" / NotificationVar(nid) / "read" =>
-      authed(req)(_ => notifications.markRead(nid, Instant.now()).flatMap(_ => NoContent()))
+      authed(req)(uid =>
+        notifications
+          .markRead(uid, nid, Instant.now())
+          .flatMap(found => if (found) NoContent() else NotFound())
+      )
 
     case req @ PUT -> Root / "notifications" / "prefs" =>
       authed(req)(uid =>
@@ -332,6 +342,12 @@ final class Routes[F[_]: Async](
           )
       )
   }
+
+  /**
+    * Whatever the caller asks for, one request reads 1 to 100 rows.
+    */
+  private def pageSize(limit: Option[Int], default: Int): Int =
+    limit.getOrElse(default).max(1).min(100)
 
   private object Limit extends OptionalQueryParamDecoderMatcher[Int]("limit")
 

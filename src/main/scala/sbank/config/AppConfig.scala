@@ -126,6 +126,8 @@ final case class DbConfig(
     connectTimeout: FiniteDuration,
     socketTimeout: FiniteDuration,
     statementTimeout: FiniteDuration,
+    lockTimeout: FiniteDuration,
+    idleInTransactionTimeout: FiniteDuration,
     idleTimeout: FiniteDuration,
     maxLifetime: FiniteDuration,
     leakDetectionThreshold: FiniteDuration,

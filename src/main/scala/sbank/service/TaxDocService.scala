@@ -25,7 +25,11 @@ trait TaxDocService[F[_]] {
   ): F[TaxDocument]
 
   def list(userId: UserId): F[List[TaxDocument]]
-  def signedUrlFor(id: TaxDocumentId, ttlSeconds: Int): F[Option[String]]
+
+  /**
+    * `None` if this user has no such document.
+    */
+  def signedUrlFor(userId: UserId, id: TaxDocumentId, ttlSeconds: Int): F[Option[String]]
 
 }
 
@@ -46,10 +50,13 @@ object TaxDocService {
       ): F[TaxDocument] =
         for {
           now <- Async[F].delay(Instant.now())
-          ref  =
-            BlobRef.applyUnsafe(
-              s"users/${userId.value}/${taxYear}_${docType}_${Uuids.random().toString.take(8)}.pdf"
-            )
+          ref <- Async[F].fromEither(
+                   BlobRef
+                     .either(
+                       s"users/${userId.value}/${taxYear}_${docType}_${Uuids.random().toString.take(8)}.pdf"
+                     )
+                     .leftMap(IllegalArgumentException(_))
+                 )
           _  <- blob.put(ref, bytes, "application/pdf")
           doc = TaxDocument(
                   id = TaxDocumentId.assume(Uuids.timeOrdered()),
@@ -66,9 +73,13 @@ object TaxDocService {
       def list(userId: UserId): F[List[TaxDocument]] =
         taxDocs.listFor(userId)
 
-      def signedUrlFor(id: TaxDocumentId, ttlSeconds: Int): F[Option[String]] =
+      def signedUrlFor(
+          userId: UserId,
+          id: TaxDocumentId,
+          ttlSeconds: Int
+      ): F[Option[String]] =
         taxDocs
-          .find(id)
+          .find(userId, id)
           .flatMap(_.traverse(d => blob.signedUrl(d.blobRef, ttlSeconds)))
     }
 

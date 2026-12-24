@@ -7,9 +7,9 @@ documents, notifications, and Galileo / Jumio / Experian / SendGrid / HubSpot
 
 ## Stack
 
-- Scala 3.3.7 — **braces-only** (`-no-indent`)
+- Scala 3.9.0 — **braces-only** (`-no-indent`)
 - [Iron](https://github.com/Iltotore/iron) + `iron-skunk` + `iron-circe`
-- [Skunk](https://typelevel.org/skunk/) on Postgres
+- [Skunk](https://typelevel.org/skunk/) on PostgreSQL 19 (the schema needs 18 or later)
 - http4s (Ember) + Circe + Cats Effect 3
 - bcrypt, log4cats / logback
 
@@ -59,11 +59,12 @@ encode 9000% APR. Tune by editing one table.
 ## Points engine
 
 - **Earn on purchases** — `awardForPurchase` writes a ledger row at 1 point
-  per dollar.
+  per dollar. A purchase earns once, also when the call is repeated.
 - **Earn on education** — `awardForVideo` is idempotent: once `rewardedAt` is
   set on the `watch_progress` row, second-claim attempts return `AlreadyRewarded`.
 - **Redeem** — convert points to a card credit at the configured cents-per-point.
-  Insufficient balance is checked against `points_ledger.balance_for(user_id)`.
+  The balance check, the ledger row and the card credit are one transaction that
+  locks the user, so the same points can't be spent twice at the same time.
 
 ## API
 
@@ -114,6 +115,15 @@ export DB_PASSWORD=postgres
 export DB_NAME=sbank
 export SSN_PEPPER_SEED=replace-me-from-kms
 sbt run
+```
+
+The connection uses TLS (`DB_SSL=require`) by default. For a local PostgreSQL without
+a certificate, set `DB_SSL=disable`.
+
+The tests start PostgreSQL in Docker, so Docker has to be running:
+
+```bash
+sbt --client testFull
 ```
 
 All upstream integrations (Galileo, Jumio, Experian, SendGrid, push, HubSpot,YouTube playlist sync, Azure Blob) wire to sandbox implementations in

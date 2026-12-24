@@ -19,21 +19,19 @@ import sbank.external.Galileo
 trait CardService[F[_]] {
 
   def apply(userId: UserId): F[Either[CardService.Error, Card]]
-  def activate(cardId: CardId): F[Unit]
-  def freeze(cardId: CardId): F[Unit]
+
+  /**
+    * Only the user's own card; anyone else's is `CardNotFound`.
+    */
+  def activate(userId: UserId, cardId: CardId): F[Either[CardService.Error, Unit]]
+  def freeze(userId: UserId, cardId: CardId): F[Either[CardService.Error, Unit]]
 
 }
 
 object CardService {
 
-  sealed trait Error
-  object Error {
-
-    case object UserNotFound  extends Error
-    case object KycRequired   extends Error
-    case object NoCreditScore extends Error
-    case object Underwriting  extends Error
-
+  enum Error derives CanEqual {
+    case UserNotFound, KycRequired, NoCreditScore, Underwriting, CardNotFound
   }
 
   def make[F[_]: Async](
@@ -83,24 +81,21 @@ object CardService {
           }
       }
 
-    def activate(cardId: CardId): F[Unit] =
-      cards.find(cardId).flatMap {
-        case Some(c) =>
-          galileo.activate(c.galileoPrn) *> cards.setStatus(
-            cardId,
-            CardStatus.Active
-          )
-        case None =>
-          Async[F].raiseError(new NoSuchElementException(s"card $cardId"))
-      }
+    def activate(userId: UserId, cardId: CardId): F[Either[Error, Unit]] =
+      change(userId, cardId, CardStatus.Active)(galileo.activate)
 
-    def freeze(cardId: CardId): F[Unit] =
-      cards.find(cardId).flatMap {
+    def freeze(userId: UserId, cardId: CardId): F[Either[Error, Unit]] =
+      change(userId, cardId, CardStatus.Frozen)(galileo.freeze)
+
+    private def change(userId: UserId, cardId: CardId, status: CardStatus)(
+        atGalileo: GalileoPrn => F[Unit]
+    ): F[Either[Error, Unit]] =
+      cards.find(userId, cardId).flatMap {
+        case None    => Async[F].pure(Left(Error.CardNotFound))
         case Some(c) =>
-          galileo
-            .freeze(c.galileoPrn) *> cards.setStatus(cardId, CardStatus.Frozen)
-        case None =>
-          Async[F].raiseError(new NoSuchElementException(s"card $cardId"))
+          atGalileo(c.galileoPrn) *> cards
+            .setStatus(userId, cardId, status)
+            .map(found => if (found) Right(()) else Left(Error.CardNotFound))
       }
   }
 
@@ -114,15 +109,15 @@ object CardService {
       case s if s < 580 => None
       case s if s < 660 =>
         Some(
-          Terms(CreditLimit.applyUnsafe(50_000), AprBps.applyUnsafe(2_999))
+          Terms(CreditLimit(50_000), AprBps(2_999))
         ) // $500 limit, 29.99% APR
       case s if s < 720 =>
         Some(
-          Terms(CreditLimit.applyUnsafe(100_000), AprBps.applyUnsafe(2_499))
+          Terms(CreditLimit(100_000), AprBps(2_499))
         ) // $1,000 / 24.99%
       case _ =>
         Some(
-          Terms(CreditLimit.applyUnsafe(200_000), AprBps.applyUnsafe(1_999))
+          Terms(CreditLimit(200_000), AprBps(1_999))
         ) // $2,000 / 19.99%
     }
 

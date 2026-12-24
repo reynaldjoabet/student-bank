@@ -12,7 +12,7 @@ import skunk.implicits.*
 
 trait Users[F[_]] {
 
-  def create(u: User): F[User]
+  def create(u: User): F[Either[Users.Taken, User]]
   def find(id: UserId): F[Option[User]]
   def findByEmail(email: Email): F[Option[User]]
   def findBySsnHash(hash: SsnHash): F[Option[User]]
@@ -23,13 +23,18 @@ trait Users[F[_]] {
       ssnHash: Option[SsnHash],
       ssnLast4: Option[SsnLast4],
       dob: Option[java.time.LocalDate]
-  ): F[Unit]
+  ): F[Either[Users.Taken, Unit]]
 
   def cacheCreditScore(id: UserId, score: CreditScore, at: Instant): F[Unit]
 
 }
 
 object Users {
+
+  /**
+    * A value that has to be unique belongs to another user already.
+    */
+  enum Taken derives CanEqual { case Email, Phone, Ssn }
 
   import Codecs.{
     creditScore,
@@ -44,8 +49,8 @@ object Users {
   def make[F[_]: Concurrent](pool: Resource[F, Session[F]]): Users[F] =
     new Users[F] {
 
-      def create(u: User): F[User] =
-        pool.use(_.prepare(Q.insert).flatMap(_.unique(u)))
+      def create(u: User): F[Either[Taken, User]] =
+        orTaken(pool.use(_.prepare(Q.insert).flatMap(_.unique(u))))
       def find(id: UserId): F[Option[User]] =
         pool.use(_.prepare(Q.byId).flatMap(_.option(id)))
       def findByEmail(e: Email): F[Option[User]] =
@@ -59,26 +64,37 @@ object Users {
           ssnH: Option[SsnHash],
           ssnL: Option[SsnLast4],
           dob: Option[java.time.LocalDate]
-      ): F[Unit] =
-        pool
-          .use(
+      ): F[Either[Taken, Unit]] =
+        orTaken(
+          pool.use(
             _.prepare(Q.setKyc)
               .flatMap(_.execute((status, ssnH, ssnL, dob, id)))
+              .flatMap(RowCount.one)
           )
-          .void
+        )
 
       def cacheCreditScore(
           id: UserId,
           score: CreditScore,
           at: Instant
       ): F[Unit] =
-        pool
-          .use(
-            _.prepare(Q.cacheScore).flatMap(
-              _.execute((score, at.atOffset(java.time.ZoneOffset.UTC), id))
-            )
-          )
-          .void
+        pool.use(
+          _.prepare(Q.cacheScore)
+            .flatMap(_.execute((score, at.atOffset(java.time.ZoneOffset.UTC), id)))
+            .flatMap(RowCount.one)
+        )
+
+      // The unique constraints decide, not a query before the write: two requests at
+      // once would both find the value free.
+      private def orTaken[A](write: F[A]): F[Either[Taken, A]] =
+        write.map(_.asRight[Taken]).recoverWith { case error @ SqlState.UniqueViolation(violation) =>
+          violation.constraintName match {
+            case Some("users_email_key")    => Taken.Email.asLeft[A].pure[F]
+            case Some("users_phone_key")    => Taken.Phone.asLeft[A].pure[F]
+            case Some("users_ssn_hash_key") => Taken.Ssn.asLeft[A].pure[F]
+            case _                          => error.raiseError[F, Either[Taken, A]]
+          }
+        }
     }
 
   private object Q {

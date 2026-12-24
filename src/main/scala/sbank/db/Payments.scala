@@ -62,7 +62,12 @@ trait AutoPays[F[_]] {
 
   def insert(ap: AutoPay): F[AutoPay]
   def listFor(userId: UserId): F[List[AutoPay]]
-  def dueOn(date: LocalDate): F[List[AutoPay]]
+
+  /**
+    * The longest waiting active payments due by this date. Call it again after advancing these to get
+    * the next ones.
+    */
+  def dueOn(date: LocalDate, limit: Int): F[List[AutoPay]]
   def deactivate(id: AutoPayId): F[Unit]
   def advanceNextRun(id: AutoPayId, next: LocalDate): F[Unit]
 
@@ -71,7 +76,7 @@ trait AutoPays[F[_]] {
 object AutoPays {
 
   import Codecs.{autoPay as autoPayC, autoPayId as autoPayIdC, userId as userIdC}
-  import skunk.codec.all.date
+  import skunk.codec.all.{date, int4}
 
   def make[F[_]: Concurrent](pool: Resource[F, Session[F]]): AutoPays[F] =
     new AutoPays[F] {
@@ -82,12 +87,12 @@ object AutoPays {
         pool.use(
           _.prepare(Q.listFor).flatMap(_.stream(userId, 16).compile.toList)
         )
-      def dueOn(d: LocalDate): F[List[AutoPay]] =
-        pool.use(_.prepare(Q.dueOn).flatMap(_.stream(d, 256).compile.toList))
+      def dueOn(d: LocalDate, limit: Int): F[List[AutoPay]] =
+        pool.use(_.prepare(Q.dueOn).flatMap(_.stream((d, limit), 256).compile.toList))
       def deactivate(id: AutoPayId): F[Unit] =
-        pool.use(_.prepare(Q.deactivate).flatMap(_.execute(id))).void
+        pool.use(_.prepare(Q.deactivate).flatMap(_.execute(id)).flatMap(RowCount.one))
       def advanceNextRun(id: AutoPayId, next: LocalDate): F[Unit] =
-        pool.use(_.prepare(Q.advance).flatMap(_.execute((next, id)))).void
+        pool.use(_.prepare(Q.advance).flatMap(_.execute((next, id))).flatMap(RowCount.one))
     }
 
   private object Q {
@@ -101,13 +106,12 @@ object AutoPays {
 
     val listFor: Query[UserId, AutoPay] =
       sql"""SELECT id, user_id, card_id, source_account_id, cadence, amount_minor, next_run_on, active
-            FROM auto_pays WHERE user_id = $userIdC""".query(autoPayC)
+            FROM auto_pays WHERE user_id = $userIdC ORDER BY next_run_on, id""".query(autoPayC)
 
-    val dueOn: Query[LocalDate, AutoPay] =
+    val dueOn: Query[(LocalDate, Int), AutoPay] =
       sql"""SELECT id, user_id, card_id, source_account_id, cadence, amount_minor, next_run_on, active
-            FROM auto_pays WHERE active AND next_run_on <= $date""".query(
-        autoPayC
-      )
+            FROM auto_pays WHERE active AND next_run_on <= $date
+            ORDER BY next_run_on, id LIMIT $int4""".query(autoPayC)
 
     val deactivate: Command[AutoPayId] =
       sql"UPDATE auto_pays SET active = false WHERE id = $autoPayIdC".command

@@ -23,5 +23,7 @@ Global / onChangedBuildSource := ReloadOnSourceChanges
 lazy val root = (project in file("."))
   .settings(
     name                 := "student-bank",
-    libraryDependencies ++= all
+    libraryDependencies ++= all,
+    // A JVM of its own, so that the database container is removed when the tests end.
+    Test / fork := true
   )

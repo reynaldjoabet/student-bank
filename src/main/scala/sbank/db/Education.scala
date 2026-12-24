@@ -19,6 +19,11 @@ trait Education[F[_]] {
       videoId: EducationVideoId
   ): F[Option[WatchProgress]]
 
+  /**
+    * Stores how far the user got, and never takes progress back: a late or repeated request can't
+    * lower the time or undo a completed video. `rewardedAt` of an existing row is left alone; only
+    * [[Points.rewardVideo]] sets it.
+    */
   def saveProgress(w: WatchProgress): F[WatchProgress]
 
 }
@@ -85,9 +90,8 @@ object Education {
       sql"""INSERT INTO watch_progress (id, user_id, video_id, seconds_watched, completed, rewarded_at)
             VALUES $progressC
             ON CONFLICT (user_id, video_id) DO UPDATE
-              SET seconds_watched = EXCLUDED.seconds_watched,
-                  completed       = EXCLUDED.completed,
-                  rewarded_at     = EXCLUDED.rewarded_at
+              SET seconds_watched = GREATEST(watch_progress.seconds_watched, EXCLUDED.seconds_watched),
+                  completed       = watch_progress.completed OR EXCLUDED.completed
             RETURNING id, user_id, video_id, seconds_watched, completed, rewarded_at"""
         .query(progressC)
 

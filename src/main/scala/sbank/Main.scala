@@ -13,7 +13,6 @@ import sbank.db.*
 import sbank.external.*
 import sbank.http.Routes
 import sbank.service.*
-import skunk.Session
 
 object Main extends IOApp.Simple {
 
@@ -27,11 +26,7 @@ object Main extends IOApp.Simple {
       for {
         cfg <- Resource.eval(AppConfig.load[IO])
 
-        pool <- Session
-                  .Builder[IO]
-                  .pooled(
-                    max = cfg.db.poolMax.value
-                  )
+        pool <- Database.pool[IO](cfg.db)
 
         // ---- repositories ----
         usersR     = Users.make[IO](pool)
@@ -59,7 +54,7 @@ object Main extends IOApp.Simple {
         authSvc    = Auth.make[IO](usersR)
         onboardSvc = Onboarding.make[IO](usersR, kyc, bureau, pepper)
         cardSvc    = CardService.make[IO](usersR, cardsR, galileo)
-        pointsSvc  = PointsService.make[IO](pointsR, cardsR, educationR)
+        pointsSvc  = PointsService.make[IO](pointsR, educationR)
         creditSvc  = CreditScoreService.make[IO](usersR, bureau)
         taxDocSvc  = TaxDocService.make[IO](taxDocsR, blob)
 
